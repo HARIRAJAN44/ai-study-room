@@ -22,6 +22,7 @@ export const RoomLobbyScreen: React.FC<Props> = ({ navigation }) => {
   const room = useAppStore((s) => s.activeRoom);
   const passkey = useAppStore((s) => s.activePasskey);
   const connectionMode = useAppStore((s) => s.connectionMode);
+  const backendUrl = useAppStore((s) => s.backendUrl);
   const wsConnected = useAppStore((s) => s.wsConnected);
   const isLoading = useAppStore((s) => s.isLoading);
   const errorMessage = useAppStore((s) => s.errorMessage);
@@ -46,7 +47,11 @@ export const RoomLobbyScreen: React.FC<Props> = ({ navigation }) => {
   const me = room.participants.find((p) => p.participantId === user.participantId);
 
   const handleShareInvite = async () => {
-    const msg = `Join my AI Study Room!\nRoom: ${room.name} (${room.topic})\nRoom ID: ${room.roomId}\nPasskey: ${passkey ?? '(ask host)'}`;
+    const deepLink =
+      connectionMode === 'cloud'
+        ? `\nInvite Link: aistudyroom://join?roomId=${encodeURIComponent(room.roomId)}&passkey=${encodeURIComponent(passkey ?? '')}&url=${encodeURIComponent(backendUrl)}`
+        : '';
+    const msg = `Join my AI Study Room!\nRoom: ${room.name} (${room.topic})\nRoom ID: ${room.roomId}\nPasskey: ${passkey ?? '(ask host)'}${deepLink}`;
     await Share.share({ message: msg, title: 'AI Study Room Invite' });
   };
 

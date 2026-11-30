@@ -7,7 +7,10 @@ import com.facebook.react.uimanager.ViewManager
 
 class AiIntentPackage : ReactPackage {
     override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> {
-        return listOf(AiIntentModule(reactContext))
+        return listOf(
+            AiIntentModule(reactContext),
+            MobileRoomServerModule(reactContext)
+        )
     }
 
     override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> {

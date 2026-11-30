@@ -10,6 +10,12 @@ import {
   StatusBadge,
 } from '../components/ui';
 import type { RootStackParamList } from '../navigation/types';
+import { roomApi } from '../services/api';
+import {
+  getMobileHostStatus,
+  startMobileHostServer,
+  stopMobileHostServer,
+} from '../services/mobileHost';
 import { useAppStore } from '../store/useAppStore';
 import { useTheme } from '../theme/theme';
 import type { AiEngineMode, ConnectionMode, ThemePreference } from '../types';
@@ -29,6 +35,65 @@ export const SettingsScreen: React.FC<Props> = ({ navigation }) => {
   const setBackendUrl = useAppStore((s) => s.setBackendUrl);
 
   const [urlDraft, setUrlDraft] = useState(backendUrl);
+  const [detectStatus, setDetectStatus] = useState<string | null>(null);
+  const [detecting, setDetecting] = useState(false);
+  const [mobileHostRunning, setMobileHostRunning] = useState(false);
+
+  const handleStartMobileHost = async () => {
+    try {
+      const info = await startMobileHostServer(8787);
+      setMobileHostRunning(true);
+      let activeUrl = info.tunnelUrl || info.localUrl;
+      let gotTunnel = Boolean(info.tunnelUrl);
+      if (info.hasBundledCloudflared && !info.tunnelUrl) {
+        setDetectStatus('Starting mobile server & generating Cloudflare Quick Tunnel URL...');
+        for (let attempt = 0; attempt < 10; attempt++) {
+          await new Promise<void>((r) => setTimeout(r, 1000));
+          const refreshed = await getMobileHostStatus();
+          if (refreshed?.tunnelUrl) {
+            activeUrl = refreshed.tunnelUrl;
+            gotTunnel = true;
+            break;
+          }
+        }
+      }
+      setConnectionMode('cloud');
+      setUrlDraft(activeUrl);
+      setBackendUrl(activeUrl);
+      setDetectStatus(
+        gotTunnel
+          ? `Cloudflare Tunnel active: ${activeUrl}`
+          : `Mobile Host active on Wi-Fi/Hotspot: ${activeUrl}`
+      );
+    } catch (err) {
+      Alert.alert(
+        'Mobile Host Error',
+        err instanceof Error ? err.message : 'Unable to start mobile host server.'
+      );
+    }
+  };
+
+  const handleStopMobileHost = async () => {
+    await stopMobileHostServer();
+    setMobileHostRunning(false);
+    setDetectStatus('Mobile host server stopped.');
+  };
+
+  const handleAutoDetect = async (customUrl?: string) => {
+    setDetecting(true);
+    setDetectStatus('Scanning for live Cloudflare backend...');
+    const found = await roomApi.autoDetectLiveBackend(customUrl ?? urlDraft);
+    setDetecting(false);
+    if (found) {
+      setUrlDraft(found);
+      setBackendUrl(found);
+      setDetectStatus(`Connected to ${found}`);
+    } else {
+      setDetectStatus(
+        'No live backend reachable yet. Run cloudflare/scripts/start-tunnel.ps1 on your PC or enter your deployed Worker URL.'
+      );
+    }
+  };
 
   const handleSaveUrl = () => {
     setBackendUrl(urlDraft);
@@ -100,7 +165,14 @@ export const SettingsScreen: React.FC<Props> = ({ navigation }) => {
             return (
               <Pressable
                 key={m}
-                onPress={() => setConnectionMode(m)}
+                onPress={() => {
+                setConnectionMode(m);
+                if (m === 'cloud') {
+                  handleAutoDetect();
+                } else {
+                  setDetectStatus(null);
+                }
+              }}
                 style={[
                   styles.chip,
                   {
@@ -118,14 +190,35 @@ export const SettingsScreen: React.FC<Props> = ({ navigation }) => {
         </View>
 
         <Input
-          label="Cloudflare Worker URL"
+          label="Cloudflare Worker / Tunnel URL"
           placeholder="https://ai-study-room-backend.<subdomain>.workers.dev"
           value={urlDraft}
           onChangeText={setUrlDraft}
           autoCapitalize="none"
           autoCorrect={false}
         />
-        <Button title="Save Backend URL" variant="secondary" onPress={handleSaveUrl} />
+        {detectStatus ? (
+          <Text style={[styles.sub, { color: theme.colors.textSecondary }]}>{detectStatus}</Text>
+        ) : null}
+        <View style={styles.row}>
+          <Button
+            title="Auto-Detect Live"
+            onPress={() => handleAutoDetect()}
+            loading={detecting}
+            style={styles.flexBtn}
+          />
+          <Button
+            title="Save URL"
+            variant="secondary"
+            onPress={handleSaveUrl}
+            style={styles.flexBtn}
+          />
+        </View>
+        <Button
+          title={mobileHostRunning ? 'Stop Mobile Host Server' : 'Host on This Phone (No PC)'}
+          variant={mobileHostRunning ? 'danger' : 'outline'}
+          onPress={mobileHostRunning ? handleStopMobileHost : handleStartMobileHost}
+        />
       </Card>
 
       <Card style={styles.card}>
@@ -170,6 +263,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '700' },
   modeHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   row: { flexDirection: 'row', gap: 8 },
+  flexBtn: { flex: 1 },
   chip: {
     flex: 1,
     paddingVertical: 10,

@@ -1,3 +1,4 @@
+import { CANDIDATE_LIVE_URLS } from '../config/backend';
 import type {
   AiProvider,
   ConnectionMode,
@@ -310,6 +311,41 @@ export const roomApi = {
         body: JSON.stringify({ provider, questionId }),
       }
     );
+  },
+
+  async checkHealth(baseUrl: string, timeoutMs = 2500): Promise<boolean> {
+    const cleanBase = baseUrl.trim().replace(/\/+$/, '');
+    if (!cleanBase) return false;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${cleanBase}/health`, {
+        method: 'GET',
+        signal: controller.signal,
+      });
+      if (!res.ok) return false;
+      const data = (await res.json().catch(() => ({}))) as { status?: string };
+      return data.status === 'ok';
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+
+  async autoDetectLiveBackend(preferredUrl?: string): Promise<string | null> {
+    const candidates = Array.from(
+      new Set([
+        ...(preferredUrl?.trim() ? [preferredUrl.trim()] : []),
+        ...CANDIDATE_LIVE_URLS,
+      ])
+    );
+    for (const url of candidates) {
+      if (await this.checkHealth(url)) {
+        return url;
+      }
+    }
+    return null;
   },
 };
 

@@ -75,6 +75,11 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace "com.aistudyroom"
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
     defaultConfig {
         applicationId "com.aistudyroom"
         minSdkVersion rootProject.ext.minSdkVersion

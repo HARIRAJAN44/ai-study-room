@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StatusBar } from 'react-native';
+import { Linking, StatusBar } from 'react-native';
 import {
   createNavigationContainerRef,
   NavigationContainer,
@@ -34,6 +34,31 @@ function routeSharedResponse(text: string) {
   }
 }
 
+function handleDeepLinkUrl(rawUrl: string) {
+  if (!rawUrl.startsWith('aistudyroom://')) return;
+  try {
+    const queryStart = rawUrl.indexOf('?');
+    if (queryStart < 0) return;
+    const params = new URLSearchParams(rawUrl.slice(queryStart + 1));
+    const roomId = params.get('roomId') ?? undefined;
+    const passkey = params.get('passkey') ?? undefined;
+    const backendUrl = params.get('url') ?? undefined;
+    const store = useAppStore.getState();
+    if (backendUrl) {
+      store.setBackendUrl(backendUrl);
+      store.setConnectionMode('cloud');
+    }
+    if (roomId && navigationRef.isReady()) {
+      navigationRef.navigate('JoinRoom', {
+        initialRoomId: roomId,
+        initialPasskey: passkey,
+      });
+    }
+  } catch {
+    // Ignore malformed deep link
+  }
+}
+
 const AppRoot: React.FC = () => {
   const theme = useTheme();
 
@@ -43,9 +68,17 @@ const AppRoot: React.FC = () => {
         routeSharedResponse(text);
       }
     });
-    return subscribeToSharedText((text) => {
+    Linking.getInitialURL().then((url) => {
+      if (url) handleDeepLinkUrl(url);
+    });
+    const linkSub = Linking.addEventListener('url', ({ url }) => handleDeepLinkUrl(url));
+    const shareSub = subscribeToSharedText((text) => {
       routeSharedResponse(text);
     });
+    return () => {
+      linkSub.remove();
+      shareSub();
+    };
   }, []);
 
   return (

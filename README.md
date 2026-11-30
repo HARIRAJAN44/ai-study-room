@@ -23,9 +23,15 @@
 
 ## Screenshots (Captured on `Pixel_API_35` Emulator)
 
-| Onboarding | Home Dashboard | Create Room | Room Lobby |
-| :---: | :---: | :---: | :---: |
-| ![Onboarding](docs/screenshots/01_onboarding.png) | ![Home Dashboard](docs/screenshots/03_home_dashboard.png) | ![Create Room](docs/screenshots/04_create_room.png) | ![Room Lobby](docs/screenshots/05_room_lobby.png) |
+| Onboarding | Home Dashboard | Create Room | Room Lobby | Mobile Tunnel |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Onboarding](docs/screenshots/01_onboarding.png) | ![Home Dashboard](docs/screenshots/03_home_dashboard.png) | ![Create Room](docs/screenshots/04_create_room.png) | ![Room Lobby](docs/screenshots/05_room_lobby.png) | ![Mobile Tunnel](docs/screenshots/07_mobile_tunnel.png) |
+
+---
+
+## Download APK
+
+- **Standalone Android Debug APK (No Metro Required):** [`releases/AIStudyRoom-debug.apk`](releases/AIStudyRoom-debug.apk) (~86 MB, includes bundled JS, custom launcher icon, and Termux `GOOS=android` `cloudflared` binaries for `arm64-v8a` & `x86_64`).
 
 ---
 
@@ -55,6 +61,13 @@
 
 ---
 
+## Standalone Mobile Hosting & Deep-Link Invites (No PC Required)
+
+- **On-Device Room Server + Built-in Cloudflare Quick Tunnel:** Tap **Settings → Host on This Phone (No PC)** to start the embedded Kotlin HTTP + RFC 6455 WebSocket server ([`MobileRoomServerModule.kt`](android/app/src/main/java/com/aistudyroom/MobileRoomServerModule.kt)) and automatically launch the bundled Termux `GOOS=android` `cloudflared` binary to obtain a live `https://*.trycloudflare.com` URL.
+- **One-Tap Friend Join:** Sharing a room from **Room Lobby** generates an `aistudyroom://join?roomId=...&passkey=...&url=...` deep link so friends on different networks can tap once to auto-configure the tunnel URL and join.
+
+---
+
 ## Hybrid AI Connection Engine
 
 AI Study Room supports **two AI integration modes**—configurable in **Settings** or the **AI Operator Console**:
@@ -78,11 +91,15 @@ AIStudyRoom/
 |-- android/                          # Native Android project
 |   |-- app/src/main/
 |       |-- java/com/aistudyroom/
-|       |   |-- AiIntentModule.kt     # ChatGPT/Gemini ACTION_SEND & package checks
-|       |   |-- AiIntentPackage.kt    # ReactPackage registration
-|       |   |-- MainActivity.kt       # ACTION_SEND share receiver
+|       |   |-- AiIntentModule.kt        # ChatGPT/Gemini ACTION_SEND & package checks
+|       |   |-- AiIntentPackage.kt       # ReactPackage registration
+|       |   |-- MainActivity.kt          # ACTION_SEND share & deep-link receiver
 |       |   |-- MainApplication.kt
-|       |-- res/mipmap-*/             # Launcher icons generated from app_logo.png
+|       |   |-- MobileRoomServerModule.kt# On-device HTTP/WS server + cloudflared runner
+|       |-- jniLibs/                     # Termux GOOS=android libcloudflared.so (arm64/x86_64)
+|       |-- res/mipmap-*/                # Launcher icons generated from app_logo.png
+|-- releases/
+|   |-- AIStudyRoom-debug.apk            # Standalone debug APK
 |-- src/
 |   |-- assets/                       # app_logo.png
 |   |-- components/                   # Theme-aware custom UI components
