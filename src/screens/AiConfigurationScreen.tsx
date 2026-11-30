@@ -22,6 +22,7 @@ import {
   buildQuestionPrompt,
   parseAiQuestionJson,
 } from '../services/aiPrompts';
+import { DIRECT_AI_PROVIDER_INFO } from '../services/directAiClient';
 import { useAppStore } from '../store/useAppStore';
 import { useTheme } from '../theme/theme';
 import type { AiProvider, ParsedQuestionPayload } from '../types';
@@ -34,9 +35,12 @@ export const AiConfigurationScreen: React.FC<Props> = ({ navigation, route }) =>
   const room = useAppStore((s) => s.activeRoom);
   const aiEngineMode = useAppStore((s) => s.aiEngineMode);
   const setAiEngineMode = useAppStore((s) => s.setAiEngineMode);
+  const directApiProvider = useAppStore((s) => s.directApiProvider);
+  const directApiKey = useAppStore((s) => s.directApiKey);
   const incomingSharedText = useAppStore((s) => s.incomingSharedText);
   const setIncomingSharedText = useAppStore((s) => s.setIncomingSharedText);
   const publishQuestion = useAppStore((s) => s.publishQuestion);
+  const autoGenerateAndPublishQuestion = useAppStore((s) => s.autoGenerateAndPublishQuestion);
   const generateQuestionOfficial = useAppStore((s) => s.generateQuestionOfficial);
   const transferOperator = useAppStore((s) => s.transferOperator);
   const isLoading = useAppStore((s) => s.isLoading);
@@ -140,6 +144,29 @@ export const AiConfigurationScreen: React.FC<Props> = ({ navigation, route }) =>
         </Text>
         <View style={styles.row}>
           <Pressable
+            onPress={() => setAiEngineMode('direct_api')}
+            style={[
+              styles.chip,
+              {
+                backgroundColor:
+                  aiEngineMode === 'direct_api'
+                    ? theme.colors.primary
+                    : theme.colors.surfaceElevated,
+                borderColor:
+                  aiEngineMode === 'direct_api' ? theme.colors.primary : theme.colors.border,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.chipText,
+                { color: aiEngineMode === 'direct_api' ? '#FFF' : theme.colors.text },
+              ]}
+            >
+              Auto AI API
+            </Text>
+          </Pressable>
+          <Pressable
             onPress={() => setAiEngineMode('share_app')}
             style={[
               styles.chip,
@@ -159,34 +186,47 @@ export const AiConfigurationScreen: React.FC<Props> = ({ navigation, route }) =>
                 { color: aiEngineMode === 'share_app' ? '#FFF' : theme.colors.text },
               ]}
             >
-              Mode 1: Existing Apps
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setAiEngineMode('official_api')}
-            style={[
-              styles.chip,
-              {
-                backgroundColor:
-                  aiEngineMode === 'official_api'
-                    ? theme.colors.primary
-                    : theme.colors.surfaceElevated,
-                borderColor:
-                  aiEngineMode === 'official_api' ? theme.colors.primary : theme.colors.border,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.chipText,
-                { color: aiEngineMode === 'official_api' ? '#FFF' : theme.colors.text },
-              ]}
-            >
-              Mode 2: Official API
+              Share App
             </Text>
           </Pressable>
         </View>
       </Card>
+
+      {aiEngineMode === 'direct_api' ? (
+        <Card elevated style={styles.card}>
+          <StatusBadge
+            label={`AUTO AI • ${DIRECT_AI_PROVIDER_INFO[directApiProvider].label.toUpperCase()}`}
+            tone="success"
+          />
+          {directApiKey ? (
+            <>
+              <Text style={[styles.previewMeta, { color: theme.colors.textSecondary }]}>
+                One tap generates Question #{room.currentQuestionNumber + 1} and broadcasts it to everyone—no copy-paste needed.
+              </Text>
+              <Button
+                title="Auto-Generate & Broadcast Question"
+                onPress={async () => {
+                  const ok = await autoGenerateAndPublishQuestion(promptKind);
+                  if (ok) navigation.replace('LiveInterview');
+                }}
+                loading={isLoading}
+                disabled={!isOperator}
+              />
+            </>
+          ) : (
+            <>
+              <Text style={[styles.previewMeta, { color: theme.colors.textSecondary }]}>
+                No API key configured yet. Add a free Gemini, Groq, or OpenRouter API key in Settings to automate everything.
+              </Text>
+              <Button
+                title="Configure Free AI API Key in Settings"
+                variant="outline"
+                onPress={() => navigation.navigate('Settings')}
+              />
+            </>
+          )}
+        </Card>
+      ) : null}
 
       {aiEngineMode === 'official_api' ? (
         <Card elevated style={styles.card}>

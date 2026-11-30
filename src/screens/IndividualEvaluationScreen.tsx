@@ -33,6 +33,8 @@ export const IndividualEvaluationScreen: React.FC<Props> = ({ navigation, route 
   const incomingSharedText = useAppStore((s) => s.incomingSharedText);
   const setIncomingSharedText = useAppStore((s) => s.setIncomingSharedText);
   const publishEvaluation = useAppStore((s) => s.publishEvaluation);
+  const autoEvaluateAndPublish = useAppStore((s) => s.autoEvaluateAndPublish);
+  const directApiKey = useAppStore((s) => s.directApiKey);
   const evaluateOfficial = useAppStore((s) => s.evaluateOfficial);
   const isLoading = useAppStore((s) => s.isLoading);
   const errorMessage = useAppStore((s) => s.errorMessage);
@@ -227,6 +229,21 @@ export const IndividualEvaluationScreen: React.FC<Props> = ({ navigation, route 
         </>
       ) : isOperator ? (
         <>
+          {directApiKey ? (
+            <Card elevated style={styles.card}>
+              <StatusBadge label="AUTO AI EVALUATION" tone="success" />
+              <Text style={[styles.listItem, { color: theme.colors.textSecondary }]}>
+                Grade all {answersForQ.length} submitted answers automatically and publish scores to the leaderboard.
+              </Text>
+              <Button
+                title="Auto-Evaluate & Publish Scores"
+                onPress={() => autoEvaluateAndPublish(question.questionId)}
+                disabled={answersForQ.length === 0}
+                loading={isLoading}
+              />
+            </Card>
+          ) : null}
+
           {aiEngineMode === 'official_api' ? (
             <Card elevated style={styles.card}>
               <StatusBadge label="MODE 2 • AUTOMATIC SCORING" tone="success" />

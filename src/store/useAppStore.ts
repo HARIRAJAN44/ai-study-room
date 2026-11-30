@@ -7,6 +7,7 @@ import type {
   CompletedSessionRecord,
   ConnectionMode,
   DifficultyLevel,
+  DirectAiProvider,
   InterviewMode,
   Participant,
   ParsedEvaluationPayload,
@@ -18,6 +19,10 @@ import type {
   WsEvent,
 } from '../types';
 import { roomApi } from '../services/api';
+import {
+  evaluateAnswersDirect,
+  generateQuestionDirect,
+} from '../services/directAiClient';
 import { localDevEngine } from '../services/localDevEngine';
 import { RoomWebSocketClient } from '../services/wsClient';
 
@@ -32,6 +37,9 @@ interface AppStoreState {
   themePreference: ThemePreference;
   connectionMode: ConnectionMode;
   aiEngineMode: AiEngineMode;
+  directApiProvider: DirectAiProvider;
+  directApiKey: string;
+  autoEvaluateOnSubmit: boolean;
   backendUrl: string;
 
   activeRoom: RoomState | null;
@@ -50,6 +58,9 @@ interface AppStoreState {
   setThemePreference: (pref: ThemePreference) => void;
   setConnectionMode: (mode: ConnectionMode) => void;
   setAiEngineMode: (mode: AiEngineMode) => void;
+  setDirectApiProvider: (provider: DirectAiProvider) => void;
+  setDirectApiKey: (key: string) => void;
+  setAutoEvaluateOnSubmit: (enabled: boolean) => void;
   setBackendUrl: (url: string) => void;
   setIncomingSharedText: (text: string | null) => void;
   clearError: () => void;
@@ -77,6 +88,8 @@ interface AppStoreState {
   publishEvaluation: (questionId: string, payload: ParsedEvaluationPayload) => Promise<boolean>;
   generateQuestionOfficial: (provider: 'openai' | 'gemini', kind: 'initial' | 'next' | 'followup') => Promise<boolean>;
   evaluateOfficial: (provider: 'openai' | 'gemini', questionId: string) => Promise<boolean>;
+  autoGenerateAndPublishQuestion: (kind?: 'initial' | 'next' | 'followup', focusTopic?: string) => Promise<boolean>;
+  autoEvaluateAndPublish: (questionId: string) => Promise<boolean>;
   transferOperator: (toParticipantId: string) => Promise<boolean>;
   respondOperatorTransfer: (accept: boolean) => Promise<boolean>;
   updateRoomSettings: (settings: {
@@ -108,7 +121,10 @@ export const useAppStore = create<AppStoreState>()(
       user: null,
       themePreference: 'system',
       connectionMode: 'local_dev',
-      aiEngineMode: 'share_app',
+      aiEngineMode: 'direct_api',
+      directApiProvider: 'gemini',
+      directApiKey: '',
+      autoEvaluateOnSubmit: true,
       backendUrl: 'http://10.0.2.2:8787',
 
       activeRoom: null,
@@ -139,6 +155,9 @@ export const useAppStore = create<AppStoreState>()(
       setThemePreference: (themePreference) => set({ themePreference }),
       setConnectionMode: (connectionMode) => set({ connectionMode }),
       setAiEngineMode: (aiEngineMode) => set({ aiEngineMode }),
+      setDirectApiProvider: (directApiProvider) => set({ directApiProvider }),
+      setDirectApiKey: (directApiKey) => set({ directApiKey: directApiKey.trim() }),
+      setAutoEvaluateOnSubmit: (autoEvaluateOnSubmit) => set({ autoEvaluateOnSubmit }),
       setBackendUrl: (backendUrl) => set({ backendUrl: backendUrl.trim() }),
       setIncomingSharedText: (incomingSharedText) => set({ incomingSharedText }),
       clearError: () => set({ errorMessage: null }),
@@ -487,6 +506,58 @@ export const useAppStore = create<AppStoreState>()(
         }
       },
 
+      autoGenerateAndPublishQuestion: async (kind, focusTopic) => {
+        const { activeRoom, directApiProvider, directApiKey, publishQuestion } = get();
+        if (!activeRoom) return false;
+        set({ isLoading: true, errorMessage: null });
+        try {
+          const resolvedKind =
+            kind ?? (activeRoom.questions.length === 0 ? 'initial' : 'next');
+          const payload = await generateQuestionDirect(
+            directApiProvider,
+            directApiKey,
+            activeRoom,
+            resolvedKind,
+            focusTopic
+          );
+          return await publishQuestion(payload);
+        } catch (err) {
+          set({
+            isLoading: false,
+            errorMessage:
+              err instanceof Error ? err.message : 'Automatic AI question generation failed.',
+          });
+          return false;
+        }
+      },
+
+      autoEvaluateAndPublish: async (questionId) => {
+        const { activeRoom, directApiProvider, directApiKey, publishEvaluation } = get();
+        if (!activeRoom) return false;
+        const question = activeRoom.questions.find((q) => q.questionId === questionId);
+        if (!question) return false;
+        const answers = activeRoom.answers.filter((a) => a.questionId === questionId);
+        if (answers.length === 0) return false;
+        set({ isLoading: true, errorMessage: null });
+        try {
+          const payload = await evaluateAnswersDirect(
+            directApiProvider,
+            directApiKey,
+            activeRoom,
+            question,
+            answers
+          );
+          return await publishEvaluation(questionId, payload);
+        } catch (err) {
+          set({
+            isLoading: false,
+            errorMessage:
+              err instanceof Error ? err.message : 'Automatic AI evaluation failed.',
+          });
+          return false;
+        }
+      },
+
       transferOperator: async (toParticipantId) => {
         const { activeRoom, authToken, connectionMode, backendUrl } = get();
         if (!activeRoom || !authToken) return false;
@@ -725,6 +796,9 @@ export const useAppStore = create<AppStoreState>()(
         themePreference: state.themePreference,
         connectionMode: state.connectionMode,
         aiEngineMode: state.aiEngineMode,
+        directApiProvider: state.directApiProvider,
+        directApiKey: state.directApiKey,
+        autoEvaluateOnSubmit: state.autoEvaluateOnSubmit,
         backendUrl: state.backendUrl,
         activeRoom: state.activeRoom,
         activePasskey: state.activePasskey,

@@ -3,7 +3,8 @@ export type InterviewMode = 'technical' | 'system_design' | 'behavioral' | 'rapi
 export type RoomStatus = 'lobby' | 'in_progress' | 'collecting_answers' | 'evaluating' | 'completed';
 export type AnswerStatus = 'not_started' | 'typing' | 'submitted';
 export type AiProvider = 'chatgpt' | 'gemini' | 'other';
-export type AiEngineMode = 'share_app' | 'official_api';
+export type DirectAiProvider = 'gemini' | 'groq' | 'openrouter' | 'openai';
+export type AiEngineMode = 'direct_api' | 'share_app' | 'official_api';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type ConnectionMode = 'cloud' | 'local_dev';
 

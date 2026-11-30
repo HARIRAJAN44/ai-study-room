@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
@@ -29,6 +29,10 @@ export const LiveInterviewScreen: React.FC<Props> = ({ navigation }) => {
   const room = useAppStore((s) => s.activeRoom);
   const wsConnected = useAppStore((s) => s.wsConnected);
   const connectionMode = useAppStore((s) => s.connectionMode);
+  const directApiKey = useAppStore((s) => s.directApiKey);
+  const autoEvaluateOnSubmit = useAppStore((s) => s.autoEvaluateOnSubmit);
+  const autoEvaluateAndPublish = useAppStore((s) => s.autoEvaluateAndPublish);
+  const isLoading = useAppStore((s) => s.isLoading);
   const respondOperatorTransfer = useAppStore((s) => s.respondOperatorTransfer);
   const archiveCurrentSession = useAppStore((s) => s.archiveCurrentSession);
 
@@ -37,6 +41,7 @@ export const LiveInterviewScreen: React.FC<Props> = ({ navigation }) => {
   );
 
   const [remainingSec, setRemainingSec] = useState(0);
+  const autoEvalTriggeredRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!currentQuestion) {
@@ -50,6 +55,35 @@ export const LiveInterviewScreen: React.FC<Props> = ({ navigation }) => {
     const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
   }, [currentQuestion]);
+
+  useEffect(() => {
+    if (
+      !room ||
+      !user ||
+      !currentQuestion ||
+      room.status !== 'evaluating' ||
+      room.activeOperatorId !== user.participantId ||
+      !directApiKey ||
+      !autoEvaluateOnSubmit
+    ) {
+      return;
+    }
+    const alreadyEvaluated = room.evaluations.some(
+      (e) => e.questionId === currentQuestion.questionId
+    );
+    if (alreadyEvaluated || autoEvalTriggeredRef.current.has(currentQuestion.questionId)) {
+      return;
+    }
+    autoEvalTriggeredRef.current.add(currentQuestion.questionId);
+    autoEvaluateAndPublish(currentQuestion.questionId);
+  }, [
+    autoEvaluateAndPublish,
+    autoEvaluateOnSubmit,
+    currentQuestion,
+    directApiKey,
+    room,
+    user,
+  ]);
 
   if (!room || !user) {
     return (
@@ -117,6 +151,15 @@ export const LiveInterviewScreen: React.FC<Props> = ({ navigation }) => {
               style={styles.flexBtn}
             />
           </View>
+        </Card>
+      ) : null}
+
+      {room.status === 'evaluating' && isOperator && directApiKey && isLoading ? (
+        <Card elevated style={styles.transferBanner}>
+          <StatusBadge label="AI AUTO-EVALUATING" tone="info" />
+          <Text style={[styles.transferBody, { color: theme.colors.textSecondary }]}>
+            All answers received. Automatically grading everyone and publishing scores...
+          </Text>
         </Card>
       ) : null}
 

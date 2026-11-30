@@ -46,18 +46,26 @@ export const RoomLobbyScreen: React.FC<Props> = ({ navigation }) => {
   const isOperator = room.activeOperatorId === user.participantId;
   const me = room.participants.find((p) => p.participantId === user.participantId);
 
+  const buildInviteText = () => {
+    const lines = [
+      'App: AI Study Room',
+      `Room Name: ${room.name} (${room.topic})`,
+      `Room ID: ${room.roomId}`,
+      `Room Password: ${passkey ?? '(ask host)'}`,
+    ];
+    if (connectionMode === 'cloud' && backendUrl) {
+      lines.push(`Cloudflare Link: ${backendUrl}`);
+    }
+    return lines.join('\n');
+  };
+
   const handleShareInvite = async () => {
-    const deepLink =
-      connectionMode === 'cloud'
-        ? `\nInvite Link: aistudyroom://join?roomId=${encodeURIComponent(room.roomId)}&passkey=${encodeURIComponent(passkey ?? '')}&url=${encodeURIComponent(backendUrl)}`
-        : '';
-    const msg = `Join my AI Study Room!\nRoom: ${room.name} (${room.topic})\nRoom ID: ${room.roomId}\nPasskey: ${passkey ?? '(ask host)'}${deepLink}`;
-    await Share.share({ message: msg, title: 'AI Study Room Invite' });
+    await Share.share({ message: buildInviteText(), title: 'AI Study Room Invite' });
   };
 
   const handleCopyDetails = () => {
-    copyToClipboard(`Room ID: ${room.roomId}\nPasskey: ${passkey ?? ''}`);
-    Alert.alert('Copied', 'Room ID and passkey copied to clipboard.');
+    copyToClipboard(buildInviteText());
+    Alert.alert('Copied', 'App name, room name, room ID, password, and Cloudflare link copied.');
   };
 
   const handleStart = async () => {

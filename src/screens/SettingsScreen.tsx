@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   Button,
@@ -11,6 +11,7 @@ import {
 } from '../components/ui';
 import type { RootStackParamList } from '../navigation/types';
 import { roomApi } from '../services/api';
+import { DIRECT_AI_PROVIDER_INFO } from '../services/directAiClient';
 import {
   getMobileHostStatus,
   startMobileHostServer,
@@ -18,7 +19,7 @@ import {
 } from '../services/mobileHost';
 import { useAppStore } from '../store/useAppStore';
 import { useTheme } from '../theme/theme';
-import type { AiEngineMode, ConnectionMode, ThemePreference } from '../types';
+import type { AiEngineMode, ConnectionMode, DirectAiProvider, ThemePreference } from '../types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 
@@ -31,10 +32,17 @@ export const SettingsScreen: React.FC<Props> = ({ navigation }) => {
   const setConnectionMode = useAppStore((s) => s.setConnectionMode);
   const aiEngineMode = useAppStore((s) => s.aiEngineMode);
   const setAiEngineMode = useAppStore((s) => s.setAiEngineMode);
+  const directApiProvider = useAppStore((s) => s.directApiProvider);
+  const setDirectApiProvider = useAppStore((s) => s.setDirectApiProvider);
+  const directApiKey = useAppStore((s) => s.directApiKey);
+  const setDirectApiKey = useAppStore((s) => s.setDirectApiKey);
+  const autoEvaluateOnSubmit = useAppStore((s) => s.autoEvaluateOnSubmit);
+  const setAutoEvaluateOnSubmit = useAppStore((s) => s.setAutoEvaluateOnSubmit);
   const backendUrl = useAppStore((s) => s.backendUrl);
   const setBackendUrl = useAppStore((s) => s.setBackendUrl);
 
   const [urlDraft, setUrlDraft] = useState(backendUrl);
+  const [apiKeyDraft, setApiKeyDraft] = useState(directApiKey);
   const [detectStatus, setDetectStatus] = useState<string | null>(null);
   const [detecting, setDetecting] = useState(false);
   const [mobileHostRunning, setMobileHostRunning] = useState(false);
@@ -223,13 +231,73 @@ export const SettingsScreen: React.FC<Props> = ({ navigation }) => {
 
       <Card style={styles.card}>
         <Text style={[styles.label, { color: theme.colors.textSecondary }]}>
-          Hybrid AI Connection Engine
+          Automatic AI API (Zero Copy-Paste)
         </Text>
         <Text style={[styles.sub, { color: theme.colors.textMuted }]}>
-          Mode 1 uses your installed ChatGPT/Gemini app via Android Share (no API keys). Mode 2 uses official OpenAI/Gemini APIs configured by the app owner on the Cloudflare backend.
+          Only the Room Host / AI Operator needs an API key. Free-tier keys from Google Gemini, Groq, or OpenRouter work with zero credit card.
+        </Text>
+        <View style={styles.wrapRow}>
+          {(['gemini', 'groq', 'openrouter', 'openai'] as DirectAiProvider[]).map((prov) => {
+            const active = prov === directApiProvider;
+            return (
+              <Pressable
+                key={prov}
+                onPress={() => setDirectApiProvider(prov)}
+                style={[
+                  styles.wrapChip,
+                  {
+                    backgroundColor: active ? theme.colors.primary : theme.colors.surfaceElevated,
+                    borderColor: active ? theme.colors.primary : theme.colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.chipText, { color: active ? '#FFF' : theme.colors.text }]}>
+                  {prov === 'gemini'
+                    ? 'Gemini (Free)'
+                    : prov === 'groq'
+                      ? 'Groq (Free)'
+                      : prov === 'openrouter'
+                        ? 'OpenRouter (Free)'
+                        : 'OpenAI'}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={[styles.sub, { color: theme.colors.primary }]}>
+          {DIRECT_AI_PROVIDER_INFO[directApiProvider].freeTierNote}
+        </Text>
+        <Input
+          label="API Key (Stored locally on your device only)"
+          placeholder="Paste your Gemini / Groq / OpenRouter / OpenAI key"
+          value={apiKeyDraft}
+          onChangeText={setApiKeyDraft}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        <Button
+          title="Save AI API Key"
+          onPress={() => {
+            setDirectApiKey(apiKeyDraft);
+            setAiEngineMode('direct_api');
+            Alert.alert('Saved', `${DIRECT_AI_PROVIDER_INFO[directApiProvider].label} key saved.`);
+          }}
+        />
+        <View style={styles.switchRow}>
+          <Text style={[styles.switchLabel, { color: theme.colors.textSecondary }]}>
+            Auto-Evaluate when all answers submitted
+          </Text>
+          <Switch value={autoEvaluateOnSubmit} onValueChange={setAutoEvaluateOnSubmit} />
+        </View>
+      </Card>
+
+      <Card style={styles.card}>
+        <Text style={[styles.label, { color: theme.colors.textSecondary }]}>
+          AI Mode Preference
         </Text>
         <View style={styles.row}>
-          {(['share_app', 'official_api'] as AiEngineMode[]).map((mode) => {
+          {(['direct_api', 'share_app'] as AiEngineMode[]).map((mode) => {
             const active = mode === aiEngineMode;
             return (
               <Pressable
@@ -244,7 +312,7 @@ export const SettingsScreen: React.FC<Props> = ({ navigation }) => {
                 ]}
               >
                 <Text style={[styles.chipText, { color: active ? '#FFF' : theme.colors.text }]}>
-                  {mode === 'share_app' ? 'Mode 1: Existing Apps' : 'Mode 2: Official API'}
+                  {mode === 'direct_api' ? 'Auto AI API' : 'Share App (Manual)'}
                 </Text>
               </Pressable>
             );
@@ -263,6 +331,15 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '700' },
   modeHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   row: { flexDirection: 'row', gap: 8 },
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  wrapChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+  switchLabel: { fontSize: 13, flex: 1 },
   flexBtn: { flex: 1 },
   chip: {
     flex: 1,
